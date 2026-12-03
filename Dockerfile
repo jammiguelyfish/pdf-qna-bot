@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # ---- 1. build the React app ----
-FROM node:20-slim AS frontend
+FROM node:25-slim AS frontend
 WORKDIR /frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
