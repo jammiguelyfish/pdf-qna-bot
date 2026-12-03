@@ -9,7 +9,7 @@ COPY frontend/ ./
 RUN npm run build
 
 # ---- 2. the app: Django + gunicorn, serving the built UI ----
-FROM python:3.11-slim
+FROM python:3.15-slim
 ENV PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 \
     APP_VAR_DIR=/data FRONTEND_DIST=/app/frontend-dist \
     HF_HOME=/opt/hf TOKENIZERS_PARALLELISM=false
