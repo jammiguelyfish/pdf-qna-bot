@@ -12,7 +12,7 @@ from unittest import mock
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
-from langchain_community.embeddings.fake import DeterministicFakeEmbedding
+from langchain_core.embeddings.fake import DeterministicFakeEmbedding
 
 from documents import services, worker
 from documents.models import Document
@@ -152,7 +152,7 @@ class FailureTests(TempDirs):
             real(docs[: len(docs) // 2], ids=ids[: len(docs) // 2])
             raise RuntimeError("embedding service went away")
 
-        with mock.patch("langchain_community.vectorstores.Chroma.add_documents", half_then_die):
+        with mock.patch("langchain_chroma.Chroma.add_documents", half_then_die):
             self.post("trip.pdf", pdf_bytes(0))
         doc = Document.objects.get()
         self.assertEqual(doc.status, Document.Status.FAILED)

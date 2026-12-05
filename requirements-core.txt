@@ -1,0 +1,13 @@
+# Everything the app and its tests need, without the embedding model.
+# CI installs only this file (the tests use fake embeddings and a fake LLM).
+langchain-core==1.9.1
+langchain-text-splitters==1.2.0
+langchain-chroma==1.2.0
+langchain-ollama==1.2.0
+chromadb==1.5.9
+pypdf==7.2.0
+rank-bm25==0.2.2
+Django>=5.2,<5.3
+djangorestframework>=3.18.3,<3.19
+whitenoise>=6.12,<7
+gunicorn>=22,<24

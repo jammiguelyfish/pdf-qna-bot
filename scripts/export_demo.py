@@ -65,7 +65,7 @@ def main():
 
 
 def generate_answers(model):
-    from langchain_community.llms import Ollama
+    from langchain_ollama import OllamaLLM as Ollama
 
     from qa import build_chain
     from retrieval import build_hybrid_retriever

@@ -7,8 +7,8 @@ import pytest
 pytest.importorskip("chromadb")
 pytest.importorskip("pypdf")
 
-from langchain_community.embeddings.fake import DeterministicFakeEmbedding  # noqa: E402
-from langchain_community.vectorstores import Chroma  # noqa: E402
+from langchain_chroma import Chroma  # noqa: E402
+from langchain_core.embeddings.fake import DeterministicFakeEmbedding  # noqa: E402
 
 from ingestion import (  # noqa: E402
     IngestError,
@@ -79,7 +79,7 @@ def test_first_sync_adds_everything_and_second_sync_does_no_work(store, pdf_dir)
     assert chunk_total(store) == total
 
 
-def test_same_content_under_two_names_is_indexed_once(store, pdf_dir):
+def test_same_content_under_two_names_is_indexed_once(store, pdf_dir, tmp_path):
     put(pdf_dir, 0, "a.pdf")
     put(pdf_dir, 0, "a_copy.pdf")
     r = sync_directory(store, pdf_dir)
@@ -87,8 +87,8 @@ def test_same_content_under_two_names_is_indexed_once(store, pdf_dir):
     assert r.duplicates == [("a_copy.pdf", "a.pdf")]
 
     solo = chunk_total(store)
-    other = store.__class__(
-        collection_name="test_solo", persist_directory=store._persist_directory,
+    other = Chroma(
+        collection_name="test_solo", persist_directory=str(tmp_path / "db"),
         embedding_function=CountingEmbeddings(size=16),
     )
     index_pdf(other, SAMPLES[0], source="a.pdf")

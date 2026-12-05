@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # ---- 1. build the React app ----
-FROM node:20-slim AS frontend
+FROM node:24-slim AS frontend
 WORKDIR /frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
@@ -16,8 +16,8 @@ ENV PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 \
 WORKDIR /app
 
 # CPU-only torch keeps the image far smaller than the default CUDA build.
-RUN pip install torch==2.2.2 --index-url https://download.pytorch.org/whl/cpu
-COPY requirements.txt ./
+RUN pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu
+COPY requirements.txt requirements-core.txt ./
 RUN pip install -r requirements.txt
 
 # Bake the embedding model into the image so the container starts offline.

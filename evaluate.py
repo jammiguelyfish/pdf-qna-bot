@@ -5,7 +5,7 @@ Retrieval (default, no LLM needed): for every answerable question in
 retrieved, and how high does it rank? Dense, BM25 and hybrid retrieval are
 compared side by side.
 
-Answers (``--answers``, needs Ollama): runs the real RetrievalQA chain and
+Answers (``--answers``, needs Ollama): runs the real answer chain and
 checks each answer for the expected text, and that unanswerable questions are
 refused instead of invented.
 
@@ -75,7 +75,7 @@ def evaluate_retrieval(retrievers: dict, questions: list[dict], k: int):
     for name, retriever in retrievers.items():
         ranks = []
         for q in answerable:
-            docs = retriever.get_relevant_documents(q["question"])
+            docs = retriever.invoke(q["question"])
             ranks.append(first_hit_rank(docs, q["must_contain"]))
         results[name] = retrieval_metrics(ranks, k)
         misses[name] = [q["question"] for q, r in zip(answerable, ranks) if r is None]
@@ -128,7 +128,7 @@ def main():
 
     answers = None
     if args.answers:
-        from langchain_community.llms import Ollama
+        from langchain_ollama import OllamaLLM as Ollama
 
         chain = build_chain(Ollama(model=LLM_MODEL, temperature=0), retrievers["hybrid"])
         answers = evaluate_answers(chain, questions)

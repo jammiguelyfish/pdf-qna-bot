@@ -41,7 +41,7 @@ class LLMUnavailable(Exception):
 
 
 def get_llm():
-    from langchain_community.llms import Ollama
+    from langchain_ollama import OllamaLLM as Ollama
 
     return Ollama(model=settings.LLM_MODEL, base_url=settings.OLLAMA_BASE_URL, temperature=0)
 
