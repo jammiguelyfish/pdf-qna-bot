@@ -2,7 +2,7 @@ import glob
 import os
 
 import pytest
-from langchain.schema import Document
+from langchain_core.documents import Document
 
 from evaluate import (
     answer_correct,

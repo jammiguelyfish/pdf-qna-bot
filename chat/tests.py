@@ -3,7 +3,7 @@ from typing import ClassVar
 from unittest import mock
 
 from django.contrib.auth import get_user_model
-from langchain_community.llms.fake import FakeListLLM
+from langchain_core.language_models.fake import FakeListLLM
 
 from chat import rag
 from chat.models import Conversation, Message

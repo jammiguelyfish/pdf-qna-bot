@@ -4,9 +4,8 @@ Loads Chroma vector store, retrieves relevant chunks, and answers questions usin
 """
 
 import os
-from langchain_community.llms import Ollama
-from langchain.chains import RetrievalQA
-from langchain.prompts import PromptTemplate
+
+from langchain_ollama import OllamaLLM as Ollama
 
 from retrieval import build_hybrid_retriever
 from store import open_store
@@ -39,17 +38,29 @@ def load_vectorstore():
     return open_store(CHROMA_DIR)
 
 
+class AnswerChain:
+    """Retrieve the best chunks, put them all in the prompt, ask the model.
+
+    ``invoke({"query": q})`` returns ``{"query", "result", "source_documents"}``,
+    the same shape LangChain's RetrievalQA ("stuff" chain type) returned.
+    """
+
+    def __init__(self, llm, retriever, template=PROMPT_TEMPLATE):
+        self.llm, self.retriever, self.template = llm, retriever, template
+
+    def invoke(self, inputs, config=None):
+        question = inputs["query"]
+        docs = self.retriever.invoke(question, config)
+        context = "\n\n".join(doc.page_content for doc in docs)
+        answer = self.llm.invoke(self.template.format(context=context, question=question), config)
+        if not isinstance(answer, str):  # a chat model returns a message
+            answer = answer.content
+        return {"query": question, "result": answer, "source_documents": docs}
+
+
 def build_chain(llm, retriever):
-    """The RetrievalQA chain the bot answers with."""
-    return RetrievalQA.from_chain_type(
-        llm=llm,
-        chain_type="stuff",
-        retriever=retriever,
-        return_source_documents=True,
-        chain_type_kwargs={"prompt": PromptTemplate(
-            template=PROMPT_TEMPLATE, input_variables=["context", "question"]
-        )},
-    )
+    """The chain the bot answers with."""
+    return AnswerChain(llm, retriever)
 
 
 def main():

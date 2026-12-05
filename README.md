@@ -47,7 +47,7 @@ The retrieval core (`ingestion.py`, `store.py`, `retrieval.py`, `qa.py`) has no 
 
 ## Quick start
 
-You need Python 3.11+, Node 20+, and [Ollama](https://ollama.com/download) with a model pulled.
+You need Python 3.11+, Node 22.12+ (or 24), and [Ollama](https://ollama.com/download) with a model pulled.
 
 ```bash
 ollama pull mistral            # or any model; set LLM_MODEL to use another
@@ -184,24 +184,24 @@ python evaluate.py              # retrieval only, no LLM needed
 python evaluate.py --answers    # also grade the answers (needs Ollama)
 ```
 
-**Retrieval**: is the chunk containing the answer in the top 4? (Dense and BM25 gave identical results in 4 runs; the hybrid varies slightly from run to run, so its numbers are a range.)
+**Retrieval**: is the chunk containing the answer in the top 4? (Results are deterministic: two runs give identical rankings.)
 
 | Retriever | Hit rate | MRR |
 |---|---|---|
-| dense (embeddings only) | 17/24 (71%) | 0.50 |
-| BM25 (keywords only) | 23/24 (96%) | 0.78 |
-| hybrid (what the bot uses) | 22-23/24 (92-96%) | 0.69-0.73 |
+| dense (embeddings only) | 18/24 (75%) | 0.53 |
+| BM25 (keywords only) | 23/24 (96%) | 0.82 |
+| hybrid (what the bot uses) | 23/24 (96%) | 0.80 |
 
-These numbers were re-checked after the ingestion rewrite and are unchanged (17/24, 23/24, 23/24), so the new pipeline chunks documents exactly as before.
+These improved after the December 2026 dependency upgrade (before: dense 17/24 and 0.50, BM25 0.78, hybrid 22-23/24 and 0.69-0.73). pypdf 7 extracts table cells as separate lines (`District` / `Daily Schedule` instead of `DistrictDaily Schedule`), so dates and place names are cleaner words for both search methods. The hybrid used to vary from run to run because tied chunks were ordered arbitrarily; ties now keep a fixed order.
 
-**Answers** with `qwen2.5:1.5b-instruct` and the hybrid retriever: 20/24 answerable questions correct, 2/3 unanswerable questions refused. The full report is in [`eval/results.md`](eval/results.md).
+**Answers** with `qwen2.5:1.5b-instruct` and the hybrid retriever: 21/24 answerable questions correct, 2/3 unanswerable questions refused. The full report is in [`eval/results.md`](eval/results.md).
 
 What this shows, and what it doesn't:
 
 - Embeddings alone are the weakest here: they miss exact dates and names, which is most of what people ask about an itinerary.
 - Keyword search alone is as good as the hybrid, and ranks the answer higher. These documents are short and keyword-rich, so that is plausible. Hybrid is kept because it should be more robust when a question is worded differently from the document, but this question set cannot prove that, because BM25 also handled the paraphrased questions. The fusion weights were not tuned on this set.
-- Of the 4 wrong answers to answerable questions, 2 were retrieval misses and 2 were the small model: it garbled a name ("Seoudong Yonggungsa") and answered "I don't know" although the right chunk was retrieved. One unanswerable question (which airline flies Jeju to Seoul) got an answer anyway. A larger model such as Mistral, the default, should do better but was not run here.
-- Small-model answers are not stable: the order of the retrieved chunks changes between runs, and the 1.5B model answered the Busan question correctly in one run and incorrectly ("2 nights" instead of 3) in another while building the web app. The screenshots above use a question it answers reliably.
+- Of the 3 wrong answers to answerable questions, 1 was a retrieval miss (the Busan cable car) and 2 were the small model answering "I don't know" although the right chunk was retrieved. One unanswerable question (which airline flies Jeju to Seoul) got an answer anyway. A larger model such as Mistral, the default, should do better but was not run here.
+- Small-model answers are fragile: retrieval is now deterministic, but small changes in the retrieved text still flip answers. The pypdf upgrade, which only fixed spacing in tables, made the 1.5B model get one question right that it used to garble and one wrong that it used to get right; while building the web app it also answered the Busan question correctly in one run and incorrectly ("2 nights" instead of 3) in another. The screenshots above use a question it answers reliably.
 - 27 questions over 3 short PDFs is a sanity check, not a benchmark.
 
 ## Configuration
@@ -228,7 +228,7 @@ python manage.py test            # API: accounts, documents, chat, isolation
 cd frontend && npm test          # React: duplicate warning, replace, chat
 ```
 
-The ingestion and API tests run against a real Chroma index in a temporary directory with deterministic fake embeddings and a fake LLM, so they need no model download and run in CI. They cover duplicates, replace, update, removal, a failure halfway through writing, crash recovery, restart recovery, deleting during indexing, and cross-user isolation (documents, collections, chat sources, conversations, and the keyword index).
+The ingestion and API tests run against a real Chroma index in a temporary directory with deterministic fake embeddings and a fake LLM, so they need no model download and run in CI. To run them without the embedding model and torch, `pip install -r requirements-core.txt pytest` is enough. They cover duplicates, replace, update, removal, a failure halfway through writing, crash recovery, restart recovery, deleting during indexing, and cross-user isolation (documents, collections, chat sources, conversations, and the keyword index).
 
 ## Limitations
 

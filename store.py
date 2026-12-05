@@ -8,7 +8,7 @@ DEFAULT_COLLECTION = "langchain"  # the collection the CLI has always used
 @lru_cache(maxsize=1)
 def get_embeddings():
     """The embedding model, loaded once per process (loading takes seconds)."""
-    from langchain_community.embeddings import HuggingFaceEmbeddings
+    from langchain_huggingface import HuggingFaceEmbeddings
 
     return HuggingFaceEmbeddings(
         model_name=EMBEDDING_MODEL,
@@ -24,7 +24,7 @@ def open_store(persist_directory, collection=DEFAULT_COLLECTION, embeddings=None
     search and deletion all work on a single collection, so one user's chunks
     are never visible to another's queries.
     """
-    from langchain_community.vectorstores import Chroma
+    from langchain_chroma import Chroma
 
     return Chroma(
         collection_name=collection,
