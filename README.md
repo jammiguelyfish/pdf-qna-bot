@@ -169,6 +169,14 @@ Syncing './data/pdfs' with './chroma_db'...
 Done. The index holds 30 searchable chunks.
 ```
 
+**Tables.** Plain text extraction reads a grid of short values (a shift roster, a price list) as rows of loose values with the column headings printed once at the top, so a model has to count columns to know which value is Wednesday's. For ruled tables whose cells are short, `ingestion.py` uses [pdfplumber](https://github.com/jsvine/pdfplumber) to read the grid cell by cell and writes each row as one line that carries its own labels:
+
+```
+Staff Member: Elena Rostova | Section: COOKS (4) | Monday: 3:00 PM – 11:00 PM | Tuesday: 3:00 PM – 11:00 PM | Wednesday: OFF | ...
+```
+
+A row with only its first cell filled ("COOKS (4)") becomes the section of the rows below it, also when the table continues on the next page. Text around the table stays in reading order. Tables whose cells are paragraphs, like the itineraries' "Daily Schedule" column, already read well as plain text and are left alone (the sample PDFs index exactly as before), and if pdfplumber fails on a file, the plain text is used. On a two-page staff roster, `qwen2.5:7b-instruct` went from "I don't know" to correct answers for lookups such as "Which cooks are off on Wednesday?" and "What time does Hannah work on Tuesday?". `qwen2.5:3b-instruct` still misreads the grid often. Documents indexed before this change keep their old text until they are uploaded again.
+
 ## How retrieval works
 
 `retrieval.py` builds a **hybrid retriever**: the question is matched against chunks by embedding similarity *and* by BM25 keyword score, and the two rankings are merged with reciprocal rank fusion. Month names are normalized (`January` becomes `jan`) so a question matches how dates are written in the PDF. The top chunks go to the local LLM with a strict prompt that forbids outside knowledge.
@@ -223,7 +231,7 @@ Chunking (1000 characters, 200 overlap) and the embedding model are constants in
 ## Tests
 
 ```bash
-python -m pytest                 # retrieval, ingestion lifecycle, evaluation
+python -m pytest                 # retrieval, ingestion lifecycle, tables, evaluation
 python manage.py test            # API: accounts, documents, chat, isolation
 cd frontend && npm test          # React: duplicate warning, replace, chat
 ```
@@ -252,7 +260,7 @@ chat/                   conversations, retrieval-augmented answers
 frontend/               React app (documents page, chat page, auth)
 frontend/src/demo/      in-browser backend for the GitHub Pages demo
 scripts/                export_demo.py builds the demo data
-ingestion.py            incremental, restartable PDF indexing (shared)
+ingestion.py            incremental, restartable PDF indexing, table rows (shared)
 store.py                opening the Chroma index (shared)
 retrieval.py            hybrid (embeddings + BM25) retriever (shared)
 qa.py, ingest.py        command-line tools

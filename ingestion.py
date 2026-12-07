@@ -14,6 +14,7 @@ Chunk ids are derived from the content hash, so indexing is idempotent, and
 nothing is deleted until its replacement is ready to be written.
 """
 import hashlib
+import logging
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -24,6 +25,10 @@ from store import EMBEDDING_MODEL
 
 CHUNK_SIZE = 1000
 CHUNK_OVERLAP = 200
+
+log = logging.getLogger(__name__)
+# pdfminer (under pdfplumber) warns about harmless font quirks on every page.
+logging.getLogger("pdfminer").setLevel(logging.ERROR)
 
 
 class IngestError(Exception):
@@ -39,7 +44,11 @@ def hash_file(path) -> str:
 
 
 def read_pages(path, source=None) -> list[Document]:
-    """One Document per page; ``page`` is 0-based, as PyPDF numbers pages."""
+    """One Document per page; ``page`` is 0-based, as PyPDF numbers pages.
+
+    Pages with ruled tables get their tables written out row by row (see
+    ``table_pages``); every other page keeps PyPDF's plain text.
+    """
     from pypdf import PdfReader
     from pypdf.errors import PdfReadError
 
@@ -48,14 +57,131 @@ def read_pages(path, source=None) -> list[Document]:
         reader = PdfReader(str(path))
         if reader.is_encrypted:
             raise IngestError("the PDF is password-protected")
-        return [
-            Document(page_content=page.extract_text() or "", metadata={"source": source, "page": i})
-            for i, page in enumerate(reader.pages)
-        ]
+        texts = [page.extract_text() or "" for page in reader.pages]
     except IngestError:
         raise
     except (PdfReadError, ValueError, OSError, KeyError, TypeError) as exc:
         raise IngestError(f"could not read the PDF ({exc})") from exc
+    texts = [table or text for text, table in zip(texts, table_pages(path, len(texts)))]
+    return [
+        Document(page_content=text, metadata={"source": source, "page": i})
+        for i, text in enumerate(texts)
+    ]
+
+
+# --- tables -----------------------------------------------------------------
+#
+# PyPDF reads a table as loose words: a row becomes one line of values and the
+# column headings appear once, at the top, so "Wednesday: OFF" is lost and a
+# model has to count columns to read the grid. pdfplumber finds ruled tables
+# cell by cell; each row is then written as one self-describing line,
+#
+#   Staff Member: Elena Rostova | Section: COOKS (4) | Monday: 3:00 PM ... | Wednesday: OFF | ...
+#
+# which survives chunking (rows stay whole) and reads correctly on its own.
+# Only tables of short values are rewritten this way (see _is_value_grid).
+
+
+def _cell(value) -> str:
+    return " ".join((value or "").split())
+
+
+MAX_VALUE_LENGTH = 60  # average characters per cell, per column
+
+
+def _is_value_grid(grid) -> bool:
+    """A table of short values (times, prices, OFF), whose meaning is its column.
+
+    Only these are rewritten. A table whose cells are paragraphs (an itinerary
+    with a "Daily Schedule" column) already reads well as plain text, and a
+    label repeated on every row would only dilute the search.
+    """
+    if len(grid) < 2 or len(grid[0]) < 2:
+        return False
+    for col in range(1, len(grid[0])):
+        cells = [row[col] for row in grid[1:] if col < len(row) and row[col]]
+        if cells and sum(map(len, cells)) / len(cells) > MAX_VALUE_LENGTH:
+            return False
+    return True
+
+
+def _table_lines(rows, header, section):
+    """Render one table's data rows; returns ``(lines, section)``.
+
+    A row with only its first cell filled ("COOKS (4)") is a section heading:
+    it is attached to the rows below it instead of being printed on its own.
+    """
+    names = [h or f"Column {i + 1}" for i, h in enumerate(header)]
+    lines = []
+    for row in rows:
+        if row[0] and not any(row[1:]):
+            section = row[0]
+            continue
+        parts = [f"{names[0]}: {row[0]}"] if row[0] else []
+        if section:
+            parts.append(f"Section: {section}")
+        parts += [f"{name}: {value}" for name, value in zip(names[1:], row[1:]) if value]
+        if parts:
+            lines.append(" | ".join(parts))
+    return lines, section
+
+
+def table_pages(path, page_count) -> list[str]:
+    """For each page, its text with tables written out row by row, or "".
+
+    "" means "no table here, keep PyPDF's text". The prose around a table is
+    kept (extracted with the table areas left out) and the rows follow it. A
+    table that continues on the next page with the same header row keeps its
+    current section. Table extraction is an improvement, never a requirement:
+    if pdfplumber fails on a file, every page falls back to PyPDF.
+    """
+    import pdfplumber
+
+    out = [""] * page_count
+    try:
+        with pdfplumber.open(str(path)) as pdf:
+            last_header, section = None, None
+            for i, page in enumerate(pdf.pages[:page_count]):
+                tables = []
+                for table in page.find_tables():
+                    grid = [[_cell(c) for c in row] for row in table.extract()]
+                    if _is_value_grid(grid):
+                        tables.append((table.bbox, grid))
+                if not tables:
+                    continue
+                tables.sort(key=lambda t: t[0][1])  # top to bottom
+                boxes = [bbox for bbox, _ in tables]
+
+                def outside(obj, boxes=boxes):
+                    x = (obj["x0"] + obj["x1"]) / 2
+                    y = (obj["top"] + obj["bottom"]) / 2
+                    return not any(x0 <= x <= x1 and top <= y <= bottom for x0, top, x1, bottom in boxes)
+
+                prose = page.filter(outside)
+                left, top, right, bottom = page.bbox
+
+                def text_between(y0, y1, prose=prose, left=left, right=right):
+                    if y1 <= y0:
+                        return ""
+                    return prose.within_bbox((left, y0, right, y1)).extract_text() or ""
+
+                # Keep reading order: the text above each table, then its rows.
+                parts, y = [], top
+                for (_, t_top, _, t_bottom), grid in tables:
+                    parts.append(text_between(y, t_top))
+                    header, rows = grid[0], grid[1:]
+                    if header != last_header:
+                        section = None
+                    lines, section = _table_lines(rows, header, section)
+                    last_header = header
+                    parts.append("\n".join(lines))
+                    y = max(y, t_bottom)
+                parts.append(text_between(y, bottom))
+                out[i] = "\n\n".join(p.strip() for p in parts if p.strip())
+    except Exception:  # noqa: BLE001 - any parser failure means "use PyPDF"
+        log.warning("table extraction failed for %s; using plain text", path, exc_info=True)
+        return [""] * page_count
+    return out
 
 
 def chunk_pdf(path, source=None) -> list[Document]:
