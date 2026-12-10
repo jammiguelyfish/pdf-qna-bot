@@ -8,7 +8,7 @@ chromadb==1.5.9
 pypdf==7.2.0
 pdfplumber==0.11.11
 rank-bm25==0.2.2
-Django>=5.2,<5.3
+Django>=6.1.4,<6.2
 djangorestframework>=3.18.3,<3.19
 whitenoise>=6.12,<7
 gunicorn>=22,<24
