@@ -4,6 +4,8 @@
 
 **[Try the live demo](https://jammiguelyfish.github.io/pdf-qna-bot/)** (runs in your browser; see [the demo](#the-live-demo) for what is real)
 
+*Currently in development to support other file types*
+
 A full-stack, fully local app for asking questions about your own PDFs. Sign up, upload documents, and chat with them. Answers come only from *your* documents, with the file and page they came from.
 
 - **Backend:** Django + Django REST Framework, session auth, SQLite
